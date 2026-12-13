@@ -2,6 +2,10 @@
 
 Pioneer XDJ-RX3 firmware research build for a **Raspberry Pi 4B (4 GB)**, the **original Raspberry Pi 7-inch 800×480 DSI touchscreen**, and a **Pioneer DDJ-FLX4**. Based on [mutlisensor/Rx3-flx4](https://github.com/mutlisensor/Rx3-flx4).
 
+## v1.5.0 – Native Menu and Utility
+
+On the Pi 4 and Pi 5 touchscreen, hold **SEARCH** for two seconds to open **MENU**, or hold **SOURCE** for two seconds to open **UTILITY**. Use the controller’s **BROWSE** knob to select a Utility setting and change its value. The standard installer reports `v1.5.0` with `bash install-rx3.sh --version`.
+
 ## v1.4.0 – DDJ-FLX4 and DDJ-400 pad and loop controls
 
 Both decks now use the XDJ-RX3 pad banks, with pad lights driven by firmware feedback. Repeated presses of the same mode button switch between Hot Cue and Gate Cue, Slip Loop and Release FX, Beat Jump and Beat Jump 2, or Beat Loop and Beat Loop 2. The [controller key map](KEYMAP.md#pads) lists the physical buttons for each controller.
@@ -9,6 +13,8 @@ Both decks now use the XDJ-RX3 pad banks, with pad lights driven by firmware fee
 Hold **LOOP IN** on the DDJ-FLX4 or **IN/4BEAT** on the DDJ-400 during playback to create a four-beat loop. Tap **4 BEAT/EXIT** on the DDJ-FLX4 or **RELOOP/EXIT** on the DDJ-400 to exit or resume the current loop.
 
 The standard installer includes this mapping on Raspberry Pi 4B and Pi 5. Use the [fresh install or existing installation steps](#install) below.
+
+The installer bundled with the historical v1.4.0 controller update still printed `v1.3.3`. The v1.5.0 installer corrects the version shown on current installs.
 
 ## v1.3.3 – Touchscreen Backlight Control on Pi 4 and Pi 5
 
