@@ -84,6 +84,12 @@ The previously separate host-side updates are now included in the source and ins
 
 The v9b navy keyboard and the two-region FLX4 BROWSE-knob mapping were tested working on the user's Pi. **The controller update was tested on the Pi with the FLX4 using the update installer. A fresh installation has not yet been tested.** Keyboard styling can be refined later. Audio latency remains under investigation; this update does not claim a new audio fix. DDJ-400 compatibility is unverified for this combined build.
 
+## Native MENU and UTILITY
+
+On the touchscreen top row, hold **SEARCH** for two seconds to open the native menu for the current screen. Hold **SOURCE** for two seconds to open **UTILITY**. A tap still opens Search or Source, and holding **BROWSE** still opens **SHORTCUT**.
+
+In Utility, turn the controller's **BROWSE** knob to highlight a setting, press to open its values, then turn and press again to choose and save a value. **SHIFT + BROWSE press** returns from the value list to the setting.
+
 ## Screenshots
 
 Screenshots from the Pi trials on the original 800×480 display. The main, SOURCE and BROWSE views show v6 button styling. The SEARCH screenshot shows the native grey keyboard before the later v9b navy recolour.
