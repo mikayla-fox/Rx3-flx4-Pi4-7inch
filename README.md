@@ -2,6 +2,10 @@
 
 Pioneer XDJ-RX3 firmware research build for a **Raspberry Pi 4B (4 GB)**, the **original Raspberry Pi 7-inch 800×480 DSI touchscreen**, and a **Pioneer DDJ-FLX4**. Based on [mutlisensor/Rx3-flx4](https://github.com/mutlisensor/Rx3-flx4).
 
+## v1.5.1 – Sharper display with waveform smoothing
+
+Sharper scaling is enabled by default for browser and deck text. The scrolling and overview waveforms retain the original smoothing. Desktop checks verified the scaler output; live playback on the Pi still needs verification.
+
 ## v1.5.0 – Native Menu and Utility
 
 On the Pi 4 and Pi 5 touchscreen, hold **SEARCH** for two seconds to open **MENU**, or hold **SOURCE** for two seconds to open **UTILITY**. Use the controller’s **BROWSE** knob to select a Utility setting and change its value. The standard installer reports `v1.5.0` with `bash install-rx3.sh --version`.
@@ -184,5 +188,7 @@ in `rx3-handoff/extracted/` and `build-rootfs.sh` will assemble the chroot from 
 `rx3-handoff/` contains the presenter, touch bridge, controller bridge, firmware-recovery tools, runtime builder and service installer. `install-rx3.sh` is the combined Pi 4 entry point. Paths are resolved from the checkout owner rather than a fixed username.
 
 ## Credits and scope
+
+The area-sharp scaling kernel comes from [DeckBerry](https://github.com/fredericogasparini/deckberry/blob/b5f7cbc17/handoff/scale-kernel.h) by Frederico Gasparini.
 
 Upstream emulation/interoperability work: [mutlisensor/Rx3-flx4](https://github.com/mutlisensor/Rx3-flx4). Pi 4/original 7-inch integration and host UI trials: this fork. Pioneer/AlphaTheta firmware remains separate and is not distributed in this repository.
