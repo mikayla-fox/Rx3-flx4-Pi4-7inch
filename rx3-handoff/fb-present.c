@@ -34,6 +34,7 @@
 #include <signal.h>
 #include "pi-controls.h"
 #include "fb-frame.h"
+#include "scale-kernel.h"
 #if defined(__aarch64__) && defined(__ARM_NEON) && !defined(RX3_NO_NEON)
 #include <arm_neon.h>
 #define HAVE_NEON 1
@@ -170,6 +171,8 @@ static void drawstatus(void){int fs=L.col/9;if(fs<10)fs=10;box(L.status.x,L.stat
 static long now_us(void){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return t.tv_sec*1000000L+t.tv_nsec/1000;}
 /* Bilinear sampling tables: for each content column/row, the source coordinate and the 8-bit weight of the next one. */
 static int *sx0,*fx,*sy0,*fy;
+static struct sk_tap *sharp_x, *sharp_y;
+static int last_full_sharp;
 static inline uint32_t blend(uint32_t a,uint32_t b,unsigned w){unsigned w1=256-w;
  return ((((a&0xff00ff)*w1+(b&0xff00ff)*w)>>8)&0xff00ff)|((((a&0xff00)*w1+(b&0xff00)*w)>>8)&0xff00);}
 /* Our own copy of the last frame taken, and which of its rows changed. Comparing row by row costs a fraction of a
@@ -286,10 +289,8 @@ static void v9_recolour_keyboard(void){
   }
  }
 }
-static void scale_into_canvas(void){
+static void scale_bilinear_row(int j,uint32_t *out){
  static uint32_t vrow[FW_W], aa_row[FW_W];
- for(int j=0;j<L.ch;j++){
-  if(!outdirty[L.cy+j])continue;
   const uint32_t *r0=prev+(size_t)sy0[j]*FW_W,*r1=r0+FW_W,*row=r0;unsigned wy=fy[j];
   if(wy==256)row=r1;else if(wy){for(int x=0;x<FW_W;x++)vrow[x]=blend(r0[x],r1[x],wy);row=vrow;}
   // Smooth horizontally before downscaling to reduce brightness flicker.
@@ -297,7 +298,45 @@ static void scale_into_canvas(void){
   for(int x=1;x<FW_W-1;x++)
    aa_row[x]=blend(blend(row[x-1],row[x+1],128),row[x],128);
   aa_row[FW_W-1]=blend(row[FW_W-1],row[FW_W-2],64);
-  hpass(aa_row,canvas+(size_t)(L.cy+j)*L.LW+L.cx);
+  hpass(aa_row,out);
+}
+/* Area-sharp pass from DeckBerry, using this presenter's firmware frame. */
+static void scale_area_row(int j,uint32_t *out,int left,int right){
+ static int ar[FW_W],ag[FW_W],ab[FW_W];
+  const struct sk_tap *v=&sharp_y[j];
+  for(int x=0;x<FW_W;x++){ar[x]=ag[x]=ab[x]=0;}
+  for(int t=0;t<v->n;t++){const uint32_t *r=prev+(size_t)(v->start+t)*FW_W;int w=v->w[t];
+   for(int x=0;x<FW_W;x++){uint32_t c=r[x];ar[x]+=w*(int)((c>>16)&255);ag[x]+=w*(int)((c>>8)&255);ab[x]+=w*(int)(c&255);}}
+  for(int i=0;i<L.cw;i++){
+   if(i>=left&&i<right)continue;const struct sk_tap *h=&sharp_x[i];long r=0,g=0,b=0;
+   for(int t=0;t<h->n;t++){int w=h->w[t],x=h->start+t;r+=(long)w*ar[x];g+=(long)w*ag[x];b+=(long)w*ab[x];}
+   const long half=1L<<(2*SK_BITS-1);r=(r+half)>>(2*SK_BITS);g=(g+half)>>(2*SK_BITS);b=(b+half)>>(2*SK_BITS);
+   if(r<0)r=0;if(r>255)r=255;if(g<0)g=0;if(g>255)g=255;if(b<0)b=0;if(b>255)b=255;
+   out[i]=(uint32_t)(r<<16|g<<8|b);}
+}
+/* Firmware coordinates around the stacked scroll and both deck overviews,
+   including their beat ticks. Keep the original filter in these bands
+   unless the framebuffer identifies a library or SOURCE page. */
+static int sharpen_full_frame(void){
+ const uint32_t header=prev[25*FW_W+945]&0xffffff;
+ return header==0x181818||rx3_source_screen_visible((const unsigned char *)prev);
+}
+static void scale_into_canvas(int full_sharp){
+ for(int j=0;j<L.ch;j++){
+  if(!outdirty[L.cy+j])continue;
+  uint32_t *out=canvas+(size_t)(L.cy+j)*L.LW+L.cx;
+  if(!sharp_y){
+   scale_bilinear_row(j,out);
+   continue;
+  }
+  int left=0,right=0;
+  if(!full_sharp){
+   int y=j*FW_H/L.ch;
+   if(y>=42&&y<498){left=185;right=1090;}
+   if(y>=710&&y<783){left=92;right=1270;}
+  }
+  if(right)scale_bilinear_row(j,out);
+  scale_area_row(j,out,left*L.cw/FW_W,(right*L.cw+FW_W-1)/FW_W);
  }
 }
 /* Everything outside the content rectangle comes from the pre-drawn chrome (sidebar, letterbox). */
@@ -444,9 +483,20 @@ int main(int argc,char**argv){
  int bpp16=v.bits_per_pixel==16,W=v.xres,H=v.yres;
  L=make_layout(W,H,rotation_for(W,H));
  {const char*e=getenv("RX3_FPS");if(e&&atoi(e)>0)fps=atoi(e);}period=1000000L/fps;
- int nearest=0;{const char*e=getenv("RX3_FILTER");if(e&&!strcmp(e,"nearest"))nearest=1;}   /* cheaper for slow boards */
+ const char *filter=getenv("RX3_FILTER");
+ int nearest=filter&&!strcmp(filter,"nearest");
+ if(!nearest){
+  sharp_x=malloc(sizeof(*sharp_x)*L.cw);
+  sharp_y=malloc(sizeof(*sharp_y)*L.ch);
+  if(!sharp_x||!sharp_y||sk_build(sharp_x,L.cw,FW_W,1)||sk_build(sharp_y,L.ch,FW_H,1)){
+   free(sharp_x);
+   free(sharp_y);
+   sharp_x=sharp_y=NULL;
+   fprintf(stderr,"presenter: cannot initialise area-sharp for %dx%d; using bilinear\n",L.cw,L.ch);
+  }
+ }
  struct stat st;if(fstat(src,&st))return 1;int snapshots=st.st_size>=RX3_FB_FILE_BYTES;
- fprintf(stderr,"presenter: %s %dx%d rotate %d -> logical %dx%d, firmware %dx%d at %d,%d (x%.3f, %s), sidebar %d px, %s\n",fbpath,W,H,L.rot,L.LW,L.LH,L.cw,L.ch,L.cx,L.cy,L.s,nearest?"nearest":"bilinear",L.col,snapshots?"frames from the player shim":"polling the live picture (old shim)");
+ fprintf(stderr,"presenter: %s %dx%d rotate %d -> logical %dx%d, firmware %dx%d at %d,%d (x%.3f, %s), sidebar %d px, %s\n",fbpath,W,H,L.rot,L.LW,L.LH,L.cw,L.ch,L.cx,L.cy,L.s,sharp_y?"area-sharp (waveform smoothing)":nearest?"nearest":"bilinear",L.col,snapshots?"frames from the player shim":"polling the live picture (old shim)");
  const unsigned char *smap=mmap(0,snapshots?RX3_FB_FILE_BYTES:RX3_FB_BYTES,PROT_READ,MAP_SHARED,src,0);
  unsigned char *d=mmap(0,f.smem_len,PROT_READ|PROT_WRITE,MAP_SHARED,dst,0);if(smap==MAP_FAILED||d==MAP_FAILED)return 1;
  const uint32_t *live=(const uint32_t*)smap,*snap=(const uint32_t*)(smap+RX3_FB_SNAP);
@@ -541,7 +591,15 @@ int main(int argc,char**argv){
      __sync_synchronize();
      if(*seqp==s0||tries>=2){last_seq=s0;if(*seqp!=s0)retries++;break;}retries++;}
    }else take_frame(live,first||startup_refresh);
-   for(int j=0;j<L.ch;j++)if(rowdirty[sy0[j]]||rowdirty[sy0[j]+1])outdirty[L.cy+j]=1;
+   for(int j=0;j<L.ch;j++){
+    if(sharp_y){
+     outdirty[L.cy+j]|=rowdirty[sy0[j]]|rowdirty[sy0[j]+1];
+     const struct sk_tap *tap=&sharp_y[j];
+     for(int t=0;t<tap->n;t++)outdirty[L.cy+j]|=rowdirty[tap->start+t];
+    }else if(rowdirty[sy0[j]]||rowdirty[sy0[j]+1]){
+     outdirty[L.cy+j]=1;
+    }
+   }
   }
   if(btnchg){for(int i=0;i<NBUTTONS;i++)if(((state->pressed^drawn)>>i)&1){drawbutton(i,(state->pressed>>i)&1);
     for(int y=L.btn[i].y;y<L.btn[i].y+L.btn[i].h&&y<L.LH;y++)if(y>=0)outdirty[y]=1;}drawn=state->pressed;}
@@ -562,7 +620,10 @@ int main(int argc,char**argv){
   }
   if(status){drawstatus();for(int y=L.status.y;y<L.status.y+L.status.h&&y<L.LH;y++)if(y>=0)outdirty[y]=1;}
   if(moved){for(int y=last_cury;y<last_cury+22;y++)if(y>=0&&y<L.LH)outdirty[y]=1;for(int y=cury;y<cury+22;y++)if(y>=0&&y<L.LH)outdirty[y]=1;}
-  scale_into_canvas();
+  int full_sharp=sharp_y&&sharpen_full_frame();
+  if(full_sharp!=last_full_sharp)memset(outdirty+L.cy,1,L.ch);
+  last_full_sharp=full_sharp;
+  scale_into_canvas(full_sharp);
   v9_recolour_keyboard();
   long ts=now_us();s_sum+=ts-t0;
   restore_chrome();if(curx>-100)draw_cursor(curx,cury);last_curx=curx;last_cury=cury;
