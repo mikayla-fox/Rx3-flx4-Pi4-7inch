@@ -2,6 +2,14 @@
 
 Pioneer XDJ-RX3 firmware research build for a **Raspberry Pi 4B (4 GB)**, the **original Raspberry Pi 7-inch 800×480 DSI touchscreen**, and a **Pioneer DDJ-FLX4**. Based on [mutlisensor/Rx3-flx4](https://github.com/mutlisensor/Rx3-flx4).
 
+![Pi-onear raspberry-headphones logo and wordmark](assets/Pi-onear-logo-and-wordmark.png)
+
+## v1.5.2 – Pi-onear branding
+
+The empty deck screen shows the centred Pi-onear logo and wordmark when neither deck has a track loaded. The installer keeps a backup of the original artwork and applies the replacement on compatible firmware. The 800×480 branding layout was tested on the original Raspberry Pi 7-inch touchscreen.
+
+The artwork replacement builds on [DeckBerry’s firmware 1.19 logo installer](https://github.com/fredericogasparini/deckberry/blob/b5f7cbc17/handoff/replace-logo.py).
+
 ## v1.5.1 – Sharper display with waveform smoothing
 
 Sharper scaling is enabled by default for browser and deck text. The scrolling and overview waveforms retain the original smoothing. Desktop checks verified the scaler output; live playback on the Pi still needs verification.
@@ -104,6 +112,10 @@ In Utility, turn the controller's **BROWSE** knob to highlight a setting, press 
 
 Screenshots from the Pi trials on the original 800×480 display. The main, SOURCE and BROWSE views show v6 button styling. The SEARCH screenshot shows the native grey keyboard before the later v9b navy recolour.
 
+### Pi-onear empty decks
+
+![Pi-onear logo and wordmark centred between the empty decks](docs/screenshots/pi-onear-empty-decks.webp)
+
 ### Main display
 
 ![RX3 main display with dual waveforms, deck information and six top-row buttons](docs/screenshots/main-display.png)
@@ -119,6 +131,10 @@ Screenshots from the Pi trials on the original 800×480 display. The main, SOURC
 ### SEARCH keyboard
 
 ![RX3 native SEARCH screen with results and the on-screen keyboard before the v9b navy recolour](docs/screenshots/search-keyboard.png)
+
+### UTILITY
+
+![RX3 UTILITY menu showing deck settings and the top-row controls](docs/screenshots/utility.png)
 
 ## Install
 

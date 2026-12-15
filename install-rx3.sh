@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Shared Raspberry Pi 4 and 5 installer.
 set -Eeuo pipefail
-version=v1.5.1
+version=v1.5.2
 if [[ "${1:-}" == --version && "$#" -eq 1 ]]; then
  printf "RX3 installer %s\n" "$version"
  exit 0
@@ -108,6 +108,10 @@ if [ "$mode" = --update ]; then
  bash ./install.sh update
 else
  bash ./install.sh
+fi
+artwork="$RX3_ROOT/root/gui/pset/imagedata/imagedata.dat"
+if ! sudo /usr/bin/python3 ./replace-logo.py "$artwork"; then
+ echo 'Pi-onear artwork could not be applied. The presenter will show the current firmware artwork.' >&2
 fi
 if [ "${#display_options[@]}" -gt 0 ]; then
  # Keep settings from earlier installer runs and replace only the chosen keys.
