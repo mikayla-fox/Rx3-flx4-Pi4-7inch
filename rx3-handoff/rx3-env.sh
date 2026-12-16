@@ -78,7 +78,19 @@ rx3_pick_fb(){
   return 0
 }
 RX3_FB="${RX3_FB:-$(rx3_pick_fb)}"
-RX3_ROTATE="${RX3_ROTATE:-}"          # 0/90/180/270 clockwise; empty = portrait panels 90, landscape 0
+RX3_ROTATE="${RX3_ROTATE:-}"          # explicit rotation wins; otherwise use panel defaults
+# Pi 5 Touch Display 2: native portrait DSI panel needs 270 degrees.
+if [ -z "$RX3_ROTATE" ] && [ "$RX3_BOARD" = pi5 ] && [ "$RX3_DISPLAY" != hdmi ] && [ -n "$RX3_FB" ]; then
+  if [ "$(cat "/sys/class/graphics/${RX3_FB##*/}/virtual_size" 2>/dev/null)" = 720,1280 ]; then
+    for connector in /sys/class/drm/card*-DSI-*; do
+      [ -r "$connector/status" ] && [ -r "$connector/modes" ] || continue
+      [ "$(cat "$connector/status")" = connected ] || continue
+      grep -Fxq '720x1280' "$connector/modes" || continue
+      RX3_ROTATE=270
+      break
+    done
+  fi
+fi
 RX3_FPS="${RX3_FPS:-}"                # presenter rate; empty = 60, synced to the panel's vertical blank
 RX3_FILTER="${RX3_FILTER:-}"          # "nearest" to trade picture quality for CPU on slow boards
 # Heat: the firmware redraws its whole screen ~54 times a second. When nothing has changed for 10 frames, redraw at
