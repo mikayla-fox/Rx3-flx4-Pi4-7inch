@@ -8,6 +8,23 @@ if [[ "${1:-}" == --version && "$#" -eq 1 ]]; then
 fi
 repo="$(cd "$(dirname "$0")" && pwd)"
 cd "$repo/rx3-handoff"
+# Never install persistent service and udev paths from volatile storage.
+case "$(pwd -P)/" in
+ /tmp/*|/var/tmp/*|/run/*|/dev/shm/*)
+  echo 'Move the checkout to a persistent directory under your home before installing.' >&2
+  exit 1;;
+esac
+# Import machine settings from the currently installed service before sourcing defaults.
+if [[ " $* " == *" --update "* ]]; then
+ previous_start=$(systemctl cat rx3.service 2>/dev/null | sed -n 's|^ExecStart=\(.*\)/rx3-start\.sh$|\1|p' | tail -n 1) || previous_start=''
+ if [ -n "$previous_start" ] && [ "$previous_start" != "$(pwd -P)" ]; then
+  for config in rx3.conf rx3-display.conf; do
+   if [ -f "$previous_start/$config" ] && [ ! -e "$config" ]; then
+    cp -p -- "$previous_start/$config" "$config"
+   fi
+  done
+ fi
+fi
 . ./rx3-env.sh
 usage(){
  cat <<'USAGE'
@@ -110,8 +127,10 @@ else
  bash ./install.sh
 fi
 artwork="$RX3_ROOT/root/gui/pset/imagedata/imagedata.dat"
-if ! sudo /usr/bin/python3 ./replace-logo.py "$artwork"; then
- echo 'Pi-onear artwork could not be applied. The presenter will show the current firmware artwork.' >&2
+if ! sudo /usr/bin/python3 ./replace-logo.py "$artwork" ||
+   ! sudo /usr/bin/python3 ./replace-logo.py --check "$artwork"; then
+ echo 'Pi-onear artwork could not be applied and validated. Installation incomplete.' >&2
+ exit 1
 fi
 if [ "${#display_options[@]}" -gt 0 ]; then
  # Keep settings from earlier installer runs and replace only the chosen keys.
